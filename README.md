@@ -27,7 +27,7 @@ A Mac and iPhone app for the albums you mean to listen to. Search Apple's catalo
 
 ## Install
 
-Needs Xcode 26 and a free Apple ID added under Xcode → Settings → Accounts. Runs on macOS 14 and iOS 18 or later.
+Needs Xcode 26 and a free Apple ID added under Xcode → Settings → Accounts. Runs on macOS 26.3 and iOS 18 or later.
 
 **Mac:** choose the `MusicAgenda` scheme and *My Mac*, build, then copy `Music Agenda.app` from the Release build folder to Applications.
 
