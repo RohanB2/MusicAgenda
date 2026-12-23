@@ -1,116 +1,65 @@
 # 🎵 Music Agenda
 
-A premium macOS app for tracking your album listening journey. Search Apple Music's catalog, build your personal listening agenda, and track your progress song by song — all wrapped in a beautiful, native SwiftUI experience.
+A Mac and iPhone app for the albums you mean to listen to. Search Apple's catalog, build an agenda, and check off songs as you go.
 
-## 📸 Screenshots
+## Screenshots
 
-<table>
-  <tr>
-    <td width="33.3%" align="center"><b>Dashboard</b><br/><img src="Screenshots/Dashboard.png" alt="Dashboard"/></td>
-    <td width="33.3%" align="center"><b>Album Progress</b><br/><img src="Screenshots/Album_progress.png" alt="Album Progress"/></td>
-    <td width="33.3%" align="center"><b>Desktop Widgets</b><br/><img src="Screenshots/Widget.png" alt="Desktop Widgets"/></td>
-  </tr>
-  <tr>
-    <td width="33.3%" align="center"><b>Smart Search</b><br/><img src="Screenshots/Search.png" alt="Smart Search"/></td>
-    <td width="33.3%" align="center"><b>Album Details</b><br/><img src="Screenshots/Search_detail.png" alt="Album Details"/></td>
-    <td width="33.3%" align="center"><b>Artist Discography</b><br/><img src="Screenshots/Artist.png" alt="Artist Discography"/></td>
-  </tr>
-  <tr>
-    <td width="33.3%" align="center"><b>Album Rating</b><br/><img src="Screenshots/Rating.png" alt="Album Rating"/></td>
-    <td width="33.3%" align="center"><b>Track Notes</b><br/><img src="Screenshots/Track_note.png" alt="Track Notes"/></td>
-    <td width="33.3%" align="center"><b>Agenda List</b><br/><img src="Screenshots/Agenda.png" alt="Agenda List"/></td>
-  </tr>
-</table>
+| Home | Search |
+|---|---|
+| ![Home on Mac](Screenshots/Mac_Home.png) | ![Search on Mac](Screenshots/Mac_Search.png) |
+| **Album** | **Artist** |
+| ![Album on Mac](Screenshots/Mac_Album.png) | ![Artist on Mac](Screenshots/Mac_Artist.png) |
+
+| Home | Search | Album | Widget |
+|---|---|---|---|
+| ![Home on iPhone](Screenshots/iPhone_Home.png) | ![Search on iPhone](Screenshots/iPhone_Search.png) | ![Album on iPhone](Screenshots/iPhone_Album.png) | ![Widget on iPhone](Screenshots/iPhone_Widget.png) |
 
 ## Features
 
-### Search
-- **Search system** — Searches for both artists and albums simultaneously. Typing an artist name surfaces their full discography; typing an album name finds that specific record.
-- **Artist pages** — Click any artist name to browse their complete catalog sorted by release date.
-- **Genre browsing** — Explore albums by category when you're looking for something new.
+- **Search as you type** across albums, artists and songs. Mix artist and title in any order ("tyler the creator igor"); small typos are fine. Editions of the same album are grouped.
+- **Browse** Apple's most-played albums, overall or by genre.
+- **Agenda → In Progress → Completed.** Albums move along as you check off songs. Drag to reorder the agenda.
+- **Likes, track notes, star ratings and album reviews.**
+- **Dashboard** with what to continue, listening per week, ratings and top artist.
+- **Widgets** in three sizes. Check off songs without opening the app.
+- **Sync over Wi-Fi** between Mac and iPhone, with no account or server.
+- **Backup and restore** to a file, in Settings.
 
-### Album Tracking
-- **Three-stage workflow** — Albums flow through **Agenda** → **In Progress** → **Completed** as you listen.
-- **Song-by-song tracking** — Check off individual tracks as you listen, with animated checkboxes and a progress bar.
-- **Track notes** — Right-click any track to add personal notes and thoughts.
-- **Heart system** — Mark your favorite tracks with a like button.
-- **Star ratings** — Rate completed albums on a 5-star scale. Can edit this rating in the future by just clicking on the stars in the album view in the completed section.
+## Install
 
-### Premium Design
-- **Blurred album backgrounds** — Every album detail view features a gorgeous, blurred backdrop pulled from the album artwork (inspired by Apple Music).
-- **Frosted glass tracklists** — Track listings sit on macOS's native `ultraThinMaterial` for that premium translucent look.
-- **Hover animations** — Subtle scale and shadow effects on album cards and track rows.
-- **Deep linking** — Click the play button on any track to open it directly in Apple Music.
+Needs Xcode 26 and a free Apple ID added under Xcode → Settings → Accounts. Runs on macOS 14 and iOS 18 or later.
 
-### Dashboard
-- **Albums Completed** — Total count of fully listened albums.
-- **In Progress** — Albums you're currently working through.
-- **Top Artist** — Your most completed artist.
-- **Time Listened** — Total listening time calculated from every individual track you've checked off.
+**Mac:** choose the `MusicAgenda` scheme and *My Mac*, build, then copy `Music Agenda.app` from the Release build folder to Applications.
 
-### Desktop & Control Center Widgets
-- **Medium & Large widgets** — See your in-progress albums right on your desktop.
-- **Dynamic track counts** — The large widget adjusts how many tracks it displays based on how many albums are in progress.
-- **Album artwork backgrounds** — Widgets feature the same blurred album art aesthetic as the main app.
-- **Interactive toggles** — Mark tracks as listened directly from the widget (requires macOS 14+).
+**iPhone:** connect the phone, turn on Settings → Privacy & Security → Developer Mode, choose the phone in Xcode and run. The first time, trust the certificate in Settings → General → VPN & Device Management.
 
-## Tech Stack
+With a free Apple ID, **the iPhone app stops opening after 7 days**. Run it from Xcode again to renew it. Don't delete the app first: that deletes its library.
 
-| Layer | Technology |
-|-------|-----------|
-| **UI Framework** | SwiftUI |
-| **Data Persistence** | SwiftData |
-| **Music Catalog** | iTunes Search API |
-| **Widgets** | WidgetKit + AppIntents |
-| **Platforms** | macOS 14+ |
+## Sync
 
-## Project Structure
+1. On the Mac, open Settings and choose **Sync with iPhone**. It shows a code.
+2. On the iPhone, open Home → Settings and type the code.
+3. Allow local network access on both when asked.
 
-```
-MusicAgenda/
-├── MusicAgendaApp.swift          # App entry point & SwiftData container
-├── Models.swift                  # Album & Track data models
-├── ContentView.swift             # Main navigation (sidebar + detail)
-├── SearchView.swift              # Search UI, genre browsing, smart search
-├── SearchAlbumDetailView.swift   # Detail view for search results
-├── SavedAlbumDetailView.swift    # Detail view for saved albums
-├── LibraryView.swift             # Agenda / In Progress / Archive lists
-├── HomeDashboardView.swift       # Dashboard with analytics cards
-├── ArtistDetailView.swift        # Artist discography browser
-├── RatingSheetView.swift         # Album rating modal
-├── TimeListenedDetailView.swift  # Time listened breakdown
-├── iTunesAPI.swift               # iTunes Search API client
-│
-MusicAgendaWidget/
-├── MusicAgendaWidget.swift       # Widget timeline, views & configuration
-```
+Both apps must be open and near each other. Changes are saved on each device first and merged field by field, so a song checked off on the phone and a note written on the Mac both survive. If both changed the same thing, the newer change wins. The connection is encrypted with a key made from the code.
 
-## Getting Started
+## Project layout
 
-### Prerequisites
-- **Xcode 15+**
-- **macOS 14 (Sonoma)** or later
-- A Mac with Apple Silicon or Intel
+| Folder | What's in it |
+|---|---|
+| `Shared/` | Models, database location, merging and artwork cache, used by the app and widget |
+| `MusicAgenda/App` | App entry point and Mac and iPhone navigation |
+| `MusicAgenda/Catalog` | Apple catalog requests, charts, and search ranking |
+| `MusicAgenda/Library` | Every change to the library, plus backup |
+| `MusicAgenda/Sync` | Pairing, discovery and the encrypted connection |
+| `MusicAgenda/Views` | Screens |
+| `MusicAgendaWidget/` | Widgets |
+| `MusicAgendaTests/`, `MusicAgendaUITests/` | Unit tests, and a full run through the iPhone app |
 
-### Build & Run
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/RohanB2/MusicAgenda.git
-   ```
-2. Open `MusicAgenda.xcodeproj` in Xcode.
-3. Select the **MusicAgenda** scheme and hit **Cmd + R**.
+Built with SwiftUI, SwiftData, WidgetKit, Swift Charts and the Network framework. No third-party packages.
 
-### Install Permanently
-1. In Xcode, go to **Product → Scheme → Edit Scheme** and set Build Configuration to `Release`.
-2. Hit **Cmd + B** to build.
-3. Go to **Product → Show Build Folder in Finder** → `Products/Release/`.
-4. Drag `MusicAgenda.app` into your **Applications** folder.
+To try changes without touching your library, launch with `-library SomeName`.
 
-### Widget Setup
-1. Launch the app from Applications at least once.
-2. Right-click your desktop → **Edit Widgets**.
-3. Search for "Music Agenda" and drag it onto your desktop.
-
-## 📝 License
+## License
 
 This project is for personal use.
