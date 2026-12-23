@@ -32,6 +32,7 @@ final class SyncService {
     @ObservationIgnored private var key: Data?
     @ObservationIgnored private var broadcastTask: Task<Void, Never>?
     @ObservationIgnored private var retryTask: Task<Void, Never>?
+    @ObservationIgnored private var advertisingTask: Task<Void, Never>?
     @ObservationIgnored private var startTask: Task<Void, Never>?
 
     init(library: Library) {
@@ -79,30 +80,19 @@ final class SyncService {
 
     func start() {
         guard isEnabled, status == .off || isProblem, startTask == nil else { return }
+        listener?.cancel(); listener = nil
+        browser?.cancel(); browser = nil
         status = .looking
         refused = []
         startTask = Task {
             defer { startTask = nil }
-            #if os(macOS)
-            if code == nil {
-                if let stored = SyncSecurity.load(Self.codeAccount) {
-                    code = String(decoding: stored, as: UTF8.self)
-                } else {
-                    let new = SyncSecurity.makeCode()
-                    SyncSecurity.store(Data(new.utf8), as: Self.codeAccount)
-                    code = new
-                }
-            }
-            if key == nil, let code { key = await SyncSecurity.key(from: code) }
-            #else
-            key = SyncSecurity.load(Self.keyAccount)
-            #endif
             #if DEBUG
-            // Lets two test copies pair without typing: -syncCode ABCDE23456
+            // Lets two test copies pair without typing or touching the keychain: -syncCode ABCDE23456
             if let test = UserDefaults.standard.string(forKey: "syncCode") {
                 key = await SyncSecurity.key(from: SyncSecurity.normalize(test))
             }
             #endif
+            if key == nil { await loadKey() }
             guard !Task.isCancelled else { return }
             guard let key else { status = .problem("Enter the code from your Mac again."); return }
             #if os(macOS)
@@ -113,10 +103,28 @@ final class SyncService {
         }
     }
 
+    private func loadKey() async {
+        #if os(macOS)
+        if code == nil {
+            if let stored = SyncSecurity.load(Self.codeAccount) {
+                code = String(decoding: stored, as: UTF8.self)
+            } else {
+                let new = SyncSecurity.makeCode()
+                SyncSecurity.store(Data(new.utf8), as: Self.codeAccount)
+                code = new
+            }
+        }
+        if let code { key = await SyncSecurity.key(from: code) }
+        #else
+        key = SyncSecurity.load(Self.keyAccount)
+        #endif
+    }
+
     func stop() {
         startTask?.cancel(); startTask = nil
         retryTask?.cancel(); retryTask = nil
         broadcastTask?.cancel()
+        advertisingTask?.cancel()
         listener?.cancel(); listener = nil
         browser?.cancel(); browser = nil
         let open = connections
@@ -145,8 +153,11 @@ final class SyncService {
 
     private func listen(_ key: Data) {
         do {
-            let listener = try NWListener(using: SyncSecurity.parameters(key: key))
-            listener.service = NWListener.Service(name: Self.deviceName, type: Self.serviceType)
+            let listener = try NWListener(using: SyncSecurity.parameters(key: key), on: Self.testPort ?? .any)
+            if Self.testPort == nil {
+                listener.service = NWListener.Service(name: Self.deviceName, type: Self.serviceType)
+                watchAdvertising(listener)
+            }
             listener.newConnectionHandler = { [weak self] connection in
                 MainActor.assumeIsolated { self?.adopt(connection, endpoint: nil) }
             }
@@ -160,7 +171,38 @@ final class SyncService {
         }
     }
 
+    /// The listener reports itself ready even when macOS won't let it advertise, so check that it really is visible.
+    private func watchAdvertising(_ listener: NWListener) {
+        advertisingTask?.cancel()
+        advertisingTask = Task {
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, status == .looking else { return }
+            status = .problem(Self.permissionMessage)
+        }
+        listener.serviceRegistrationUpdateHandler = { [weak self] change in
+            MainActor.assumeIsolated {
+                guard let self, case .add = change else { return }
+                self.advertisingTask?.cancel()
+                if self.isProblem { self.status = .looking }
+            }
+        }
+    }
+
+    /// Lets two test copies on one Mac connect over loopback, without discovery: -syncPort 54999
+    private static var testPort: NWEndpoint.Port? {
+        #if DEBUG
+        UInt16(exactly: UserDefaults.standard.integer(forKey: "syncPort")).flatMap { $0 == 0 ? nil : NWEndpoint.Port(rawValue: $0) }
+        #else
+        nil
+        #endif
+    }
+
     private func browse(_ key: Data) {
+        if let port = Self.testPort {
+            nearby = [.hostPort(host: "127.0.0.1", port: port)]
+            connectIfNeeded()
+            return
+        }
         let parameters = NWParameters()
         parameters.includePeerToPeer = true
         let browser = NWBrowser(for: .bonjour(type: Self.serviceType, domain: nil), using: parameters)
@@ -181,7 +223,7 @@ final class SyncService {
     private func handle(networkError: NWError?, isFatal: Bool) {
         guard let networkError else { return }
         if case .dns(let code) = networkError, code == -65570 { // Policy denied
-            status = .problem("Allow Music Agenda to use the local network in \(Self.settingsName) → Privacy → Local Network.")
+            status = .problem(Self.permissionMessage)
         } else if isFatal {
             stop()
             status = .problem("The network connection was interrupted.")
@@ -189,11 +231,11 @@ final class SyncService {
         }
     }
 
-    private static var settingsName: String {
+    private static var permissionMessage: String {
         #if os(macOS)
-        "System Settings"
+        "Allow Music Agenda in System Settings → Privacy & Security → Local Network, then choose Sync Now."
         #else
-        "Settings"
+        "Allow Music Agenda in Settings → Privacy & Security → Local Network, then choose Sync Now."
         #endif
     }
 
@@ -207,7 +249,7 @@ final class SyncService {
         retryTask = Task {
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled, isEnabled else { return }
-            if browser == nil && listener == nil { start() } else { connectIfNeeded() }
+            if browser == nil && listener == nil && Self.testPort == nil { start() } else { connectIfNeeded() }
         }
     }
 

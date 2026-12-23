@@ -88,7 +88,7 @@ struct SearchView: View {
             if let top = results.top {
                 VStack(alignment: .leading, spacing: 14) {
                     SectionHeader("Top Result")
-                    TopResultCard(hit: top, savedIds: savedIds, onOpen: model.rememberCurrent)
+                    TopResultCard(hit: top.leading(withSaved: savedIds), savedIds: savedIds, onOpen: model.rememberCurrent)
                 }
             }
             albumGrid("Albums", results.albums, limit: 12, more: .albums, savedIds)
@@ -110,7 +110,7 @@ struct SearchView: View {
                     if let limit, hits.count > limit { Button("Show All") { filter = more }.buttonStyle(.borderless) }
                 }
                 LazyVGrid(columns: Layout.cardColumns, spacing: 22) {
-                    ForEach(hits.prefix(limit ?? hits.count)) { hit in
+                    ForEach(hits.prefix(limit ?? hits.count).map { $0.leading(withSaved: savedIds) }) { hit in
                         CatalogAlbumCard(album: hit.album, editions: hit.editions,
                                          isSaved: savedIds.contains(String(hit.id)), onOpen: model.rememberCurrent)
                     }
@@ -230,7 +230,7 @@ private struct TopResultCard: View {
                 Text(title).font(.title2.bold()).lineLimit(2).multilineTextAlignment(.leading)
                 if isExplicit { ExplicitBadge() }
             }
-            Text(subtitle).foregroundStyle(.secondary).lineLimit(1)
+            Text(subtitle).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
         }
     }
 

@@ -73,6 +73,7 @@ private struct SavedTrackRow: View {
 
     @Environment(Library.self) private var library
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 10) {
@@ -85,7 +86,7 @@ private struct SavedTrackRow: View {
                     Text("\(track.trackNumber)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 20, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
-                            Text(track.title).fontWeight(.medium).foregroundStyle(track.isListened ? .secondary : .primary).lineLimit(2)
+                            Text(track.title).fontWeight(.medium).foregroundStyle(track.isListened ? .secondary : .primary).lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
                                 .multilineTextAlignment(.leading)
                             if track.isExplicit { ExplicitBadge() }
                         }
@@ -102,7 +103,9 @@ private struct SavedTrackRow: View {
             .accessibilityValue(track.isListened ? "Listened" : "Not listened")
             .accessibilityAddTraits(track.isListened ? .isSelected : [])
 
-            Text(Format.trackLength(track.trackTimeMillis)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            if !typeSize.isAccessibilitySize { // The title needs the room.
+                Text(Format.trackLength(track.trackTimeMillis)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            }
 
             Button { library.toggleLiked(track) } label: {
                 Image(systemName: track.isLiked ? "heart.fill" : "heart")

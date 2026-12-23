@@ -26,13 +26,18 @@ private struct SectionStack<Root: View>: View {
     var body: some View {
         NavigationStack(path: Binding(get: { router[section] }, set: { router[section] = $0 })) {
             root.navigationDestination(for: Route.self) { route in
-                switch route {
-                case .album(let id, let catalog, let highlight): AlbumPage(id: id, catalog: catalog, highlight: highlight)
-                case .artist(let id, let name): ArtistDetailView(artistId: id, artistName: name)
-                case .genre(let genre): GenreView(genre: genre)
-                case .likedTracks: LikedTracksView()
-                case .listeningTime: TimeListenedDetailView()
+                Group {
+                    switch route {
+                    case .album(let id, let catalog, let highlight): AlbumPage(id: id, catalog: catalog, highlight: highlight)
+                    case .artist(let id, let name): ArtistDetailView(artistId: id, artistName: name)
+                    case .genre(let genre): GenreView(genre: genre)
+                    case .likedTracks: LikedTracksView()
+                    case .listeningTime: TimeListenedDetailView()
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // macOS draws the previous page again whenever its data changes, so an opened page must be opaque.
+                .background { Color.page.ignoresSafeArea() }
             }
         }
     }
@@ -117,6 +122,7 @@ private struct PhoneLayout: View {
                 SectionStack(section: .library(status)) {
                     LibraryView(status: status)
                         .id(status)
+                        .navigationBarTitleDisplayMode(.inline)
                         .safeAreaInset(edge: .top, spacing: 0) {
                             Picker("Show", selection: $status) {
                                 ForEach(AlbumStatus.allCases) { Text($0.title).tag($0) }

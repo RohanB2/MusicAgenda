@@ -37,7 +37,7 @@ struct ArtistDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 SectionHeader(title: title) { Text("\(hits.count)").foregroundStyle(.secondary) }
                 LazyVGrid(columns: Layout.cardColumns, spacing: 22) {
-                    ForEach(hits) { hit in
+                    ForEach(hits.map { $0.leading(withSaved: savedIds) }) { hit in
                         CatalogAlbumCard(album: hit.album, editions: hit.editions,
                                          subtitle: hit.album.artistId == artistId ? Format.year(hit.album.releaseDate) : nil,
                                          isSaved: savedIds.contains(String(hit.id)))

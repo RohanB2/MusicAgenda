@@ -11,6 +11,14 @@ nonisolated struct AlbumHit: Identifiable, Hashable, Sendable {
     /// Other releases of the same album: deluxe, remastered, clean.
     var editions: [ITunesResult] = []
     var id: Int { album.collectionId ?? 0 }
+
+    /// Leads with the edition that's in the library, if there is one, so it shows as saved and opens your copy.
+    func leading(withSaved savedIds: Set<String>) -> AlbumHit {
+        guard !savedIds.contains(String(id)), let index = editions.firstIndex(where: { savedIds.contains(String($0.collectionId ?? 0)) }) else { return self }
+        var others = editions
+        let mine = others.remove(at: index)
+        return AlbumHit(album: mine, editions: [album] + others)
+    }
 }
 
 nonisolated struct SongHit: Identifiable, Hashable, Sendable {
@@ -21,6 +29,10 @@ nonisolated struct SongHit: Identifiable, Hashable, Sendable {
 nonisolated enum TopHit: Hashable, Sendable {
     case artist(ArtistHit)
     case album(AlbumHit)
+
+    func leading(withSaved savedIds: Set<String>) -> TopHit {
+        if case .album(let hit) = self { .album(hit.leading(withSaved: savedIds)) } else { self }
+    }
 }
 
 nonisolated struct SearchResults: Equatable, Sendable {

@@ -74,6 +74,7 @@ struct ArtworkView: View {
 struct BlurredBackdrop: View {
     let url: String?
     var keep = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { geometry in
@@ -81,8 +82,11 @@ struct BlurredBackdrop: View {
                 .scaledToFill()
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .blur(radius: 80, opaque: true)
-                .opacity(0.55)
+                // Averaging a cover greys it out; put the colour back.
+                .saturation(1.8)
+                .opacity(colorScheme == .dark ? 0.55 : 0.32)
         }
+        .background(Color.page)
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
@@ -191,6 +195,17 @@ private struct HoverLift: ViewModifier {
             .shadow(color: .black.opacity(isHovering ? 0.25 : 0), radius: 10, y: 5)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHovering)
             .onHover { isHovering = $0 }
+    }
+}
+
+extension Color {
+    /// The solid colour behind a page.
+    static var page: Color {
+        #if os(macOS)
+        Color(nsColor: .windowBackgroundColor)
+        #else
+        Color(uiColor: .systemBackground)
+        #endif
     }
 }
 
