@@ -1,12 +1,7 @@
-import WidgetKit
-import SwiftUI
-import SwiftData
 import AppIntents
-#if os(macOS)
-import AppKit
-#else
-import UIKit
-#endif
+import SwiftData
+import SwiftUI
+import WidgetKit
 
 struct WidgetTrack: Identifiable {
     let id: String
@@ -18,118 +13,84 @@ struct WidgetAlbum: Identifiable {
     let id: String
     let title: String
     let artist: String
-    let artworkData: Data?
+    let progress: Double
+    let artwork: CGImage?
     let unlistenedTracks: [WidgetTrack]
+
+    var url: URL? { URL(string: "musicagenda://album/\(id)") }
+}
+
+struct LibraryEntry: TimelineEntry {
+    let date: Date
+    let albums: [WidgetAlbum]
+
+    static let sample = LibraryEntry(date: .now, albums: [
+        WidgetAlbum(id: "sample", title: "Album Title", artist: "Artist", progress: 0.4, artwork: nil,
+                    unlistenedTracks: (4...11).map { WidgetTrack(id: "\($0)", title: "Track Name", trackNumber: $0) }),
+    ])
 }
 
 struct Provider: TimelineProvider {
-    func placeholder(in context: Context) -> SimpleEntry {
-        SimpleEntry(date: Date(), inProgressAlbums: [])
-    }
+    func placeholder(in context: Context) -> LibraryEntry { .sample }
 
-    func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> ()) {
+    func getSnapshot(in context: Context, completion: @escaping (LibraryEntry) -> Void) {
         Task {
-            let entry = SimpleEntry(date: Date(), inProgressAlbums: await fetchInProgressAlbums())
-            completion(entry)
+            let entry = await currentEntry()
+            completion(context.isPreview && entry.albums.isEmpty ? .sample : entry)
         }
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> ()) {
-        Task {
-            let albums = await fetchInProgressAlbums()
-            let entry = SimpleEntry(date: Date(), inProgressAlbums: albums)
-
-            let nextUpdate = Calendar.current.date(byAdding: .minute, value: 15, to: Date())!
-            let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
-            completion(timeline)
-        }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<LibraryEntry>) -> Void) {
+        // The app and the checkboxes reload the widget whenever something changes, so there's nothing to poll for.
+        Task { completion(Timeline(entries: [await currentEntry()], policy: .never)) }
     }
-    
-    private func fetchInProgressAlbums() async -> [WidgetAlbum] {
-        let schema = Schema([Album.self, Track.self])
-        guard let sharedURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.rohanbatra.MusicAgenda")?.appendingPathComponent("MusicAgenda.sqlite") else { return [] }
-        let modelConfiguration = ModelConfiguration(schema: schema, url: sharedURL)
-        
-        guard let container = try? ModelContainer(for: schema, configurations: [modelConfiguration]) else { return [] }
-        let context = ModelContext(container)
-        
-        let descriptor = FetchDescriptor<Album>(sortBy: [SortDescriptor(\.dateAdded, order: .reverse)])
-        guard let allAlbums = try? context.fetch(descriptor) else { return [] }
-        
-        var widgetAlbums: [WidgetAlbum] = []
-        for album in allAlbums {
-            let listenedCount = album.tracks.filter { $0.isListened }.count
-            let totalCount = album.tracks.isEmpty ? 1 : album.tracks.count
-            
-            if listenedCount > 0 && listenedCount < totalCount {
-                var data: Data? = nil
-                if let urlStr = album.artworkUrlString, let url = URL(string: urlStr) {
-                    do {
-                        let request = URLRequest(url: url, timeoutInterval: 3.0) // 3 second timeout
-                        let (responseData, _) = try await URLSession.shared.data(for: request)
-                        data = responseData
-                    } catch {
-                        print("Widget image fetch failed: \(error)")
-                    }
-                }
-                
-                let unlistened = album.tracks.filter { !$0.isListened }.sorted { $0.trackNumber < $1.trackNumber }
-                let tracks = unlistened.map { WidgetTrack(id: $0.id, title: $0.title, trackNumber: $0.trackNumber) }
-                
-                widgetAlbums.append(WidgetAlbum(id: album.id, title: album.title, artist: album.artist, artworkData: data, unlistenedTracks: tracks))
+
+    private func currentEntry() async -> LibraryEntry {
+        guard let container = try? LibraryStore.makeContainer(),
+              let all = try? ModelContext(container).fetch(FetchDescriptor<Album>()) else { return LibraryEntry(date: .now, albums: []) }
+        let current = all.filter { $0.status == .inProgress }.sorted { $0.lastActivity > $1.lastActivity }.prefix(3)
+
+        var albums: [WidgetAlbum] = []
+        for album in current {
+            var artwork: CGImage?
+            if let url = ArtworkCache.url(album.artworkUrlString, size: 200) {
+                artwork = await ArtworkCache.shared.image(for: url, maxPixels: 200, keep: true)
             }
+            let tracks = album.sortedTracks.filter { !$0.isListened }.prefix(10)
+                .map { WidgetTrack(id: $0.id, title: $0.title, trackNumber: $0.trackNumber) }
+            albums.append(WidgetAlbum(id: album.id, title: album.title, artist: album.artist, progress: album.progress,
+                                      artwork: artwork, unlistenedTracks: tracks))
         }
-        return widgetAlbums
+        return LibraryEntry(date: .now, albums: albums)
     }
 }
 
-struct SimpleEntry: TimelineEntry {
-    let date: Date
-    let inProgressAlbums: [WidgetAlbum]
-}
-
-struct MusicAgendaWidgetEntryView : View {
-    var entry: Provider.Entry
-    @Environment(\.widgetFamily) var family
+struct MusicAgendaWidgetEntryView: View {
+    let entry: LibraryEntry
+    @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if entry.inProgressAlbums.isEmpty {
-                Spacer()
-                HStack {
-                    Spacer()
-                    VStack(spacing: 8) {
-                        Image(systemName: "play.circle.fill")
-                            .font(.system(size: 30))
-                            .foregroundStyle(.secondary)
-                        Text("No In-Progress Albums")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+        if entry.albums.isEmpty {
+            VStack(spacing: 8) {
+                Image(systemName: "play.circle.fill").font(.system(size: 30))
+                Text("Nothing in Progress").font(.subheadline).multilineTextAlignment(.center)
+            }
+            .foregroundStyle(.white.opacity(0.7))
+        } else {
+            switch family {
+            case .systemSmall: SmallAlbumView(album: entry.albums[0])
+            case .systemLarge:
+                let tracksEach = [8, 4, 2][min(entry.albums.count, 3) - 1]
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(entry.albums) { album in
+                        if album.id != entry.albums.first?.id { Divider().overlay(.white.opacity(0.3)) }
+                        AlbumWidgetRow(album: album, maxTracks: tracksEach)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                 }
-                Spacer()
-            } else {
-                if family == .systemLarge {
-                    VStack(spacing: 12) {
-                        if entry.inProgressAlbums.count == 1 {
-                            AlbumWidgetRow(album: entry.inProgressAlbums[0], maxTracks: 8)
-                        } else if entry.inProgressAlbums.count == 2 {
-                            AlbumWidgetRow(album: entry.inProgressAlbums[0], maxTracks: 4)
-                            Divider().background(Color.white.opacity(0.2))
-                            AlbumWidgetRow(album: entry.inProgressAlbums[1], maxTracks: 4)
-                        } else {
-                            AlbumWidgetRow(album: entry.inProgressAlbums[0], maxTracks: 2)
-                            Divider().background(Color.white.opacity(0.2))
-                            AlbumWidgetRow(album: entry.inProgressAlbums[1], maxTracks: 2)
-                            Divider().background(Color.white.opacity(0.2))
-                            AlbumWidgetRow(album: entry.inProgressAlbums[2], maxTracks: 2)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                } else {
-                    // systemMedium
-                    AlbumWidgetRow(album: entry.inProgressAlbums.first!, maxTracks: 4)
+            default:
+                VStack(alignment: .leading) {
+                    AlbumWidgetRow(album: entry.albums[0], maxTracks: 3)
                     Spacer(minLength: 0)
                 }
             }
@@ -137,123 +98,91 @@ struct MusicAgendaWidgetEntryView : View {
     }
 }
 
-struct AlbumWidgetRow: View {
-    let album: WidgetAlbum
-    let maxTracks: Int
-    
+private struct Cover: View {
+    let image: CGImage?
+    let size: CGFloat
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 12) {
-                if let data = album.artworkData {
-                    #if os(macOS)
-                    if let nsImage = NSImage(data: data) {
-                        Image(nsImage: nsImage)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: 40, height: 40)
-                            .cornerRadius(6)
-                            .shadow(radius: 2)
-                    }
-                    #else
-                    if let uiImage = UIImage(data: data) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: 40, height: 40)
-                            .cornerRadius(6)
-                            .shadow(radius: 2)
-                    }
-                    #endif
-                } else {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.gray.opacity(0.3))
-                        .frame(width: 40, height: 40)
-                }
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(album.title)
-                        .font(.headline)
-                        .lineLimit(1)
-                    Text(album.artist)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-            }
-            
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(album.unlistenedTracks.prefix(maxTracks), id: \.id) { track in
-                    HStack(spacing: 8) {
-                        Button(intent: MarkTrackListenedIntent(trackId: track.id)) {
-                            Image(systemName: "circle")
-                                .foregroundStyle(.primary)
-                                .font(.system(size: 14))
-                        }
-                        .buttonStyle(.plain)
-                        
-                        Text("\(track.trackNumber).")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 20, alignment: .trailing)
-                        
-                        Text(track.title)
-                            .font(.system(size: 12, weight: .medium))
-                            .lineLimit(1)
-                    }
-                }
-            }
+        Group {
+            if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() } else { Color.white.opacity(0.2) }
         }
+        .frame(width: size, height: size)
+        .clipShape(.rect(cornerRadius: 6))
     }
 }
 
-struct WidgetBackgroundView: View {
-    var entry: Provider.Entry
+private struct TrackButton: View {
+    let track: WidgetTrack
+    var showsNumber = true
+
     var body: some View {
-        Group {
-            if let firstAlbum = entry.inProgressAlbums.first, let data = firstAlbum.artworkData {
-                #if os(macOS)
-                if let nsImage = NSImage(data: data) {
-                    Image(nsImage: nsImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .blur(radius: 40)
-                        .overlay(Color.black.opacity(0.6))
-                }
-                #else
-                if let uiImage = UIImage(data: data) {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .blur(radius: 40)
-                        .overlay(Color.black.opacity(0.6))
-                }
-                #endif
-            } else {
-                Color.black
+        Button(intent: MarkTrackListenedIntent(trackId: track.id)) {
+            HStack(spacing: 8) {
+                Image(systemName: "circle").font(.system(size: 14))
+                if showsNumber { Text("\(track.trackNumber).").foregroundStyle(.white.opacity(0.7)).frame(minWidth: 18, alignment: .trailing) }
+                Text(track.title).fontWeight(.medium).lineLimit(1)
+                Spacer(minLength: 0)
             }
+            .font(.system(size: 12))
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Mark \(track.title) listened")
+    }
+}
+
+private struct SmallAlbumView: View {
+    let album: WidgetAlbum
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Cover(image: album.artwork, size: 48)
+            Spacer(minLength: 0)
+            Text(album.title).font(.headline).lineLimit(1)
+            ProgressView(value: album.progress).tint(.white)
+            if let next = album.unlistenedTracks.first { TrackButton(track: next, showsNumber: false) }
+        }
+        .foregroundStyle(.white)
+        .widgetURL(album.url)
+    }
+}
+
+private struct AlbumWidgetRow: View {
+    let album: WidgetAlbum
+    let maxTracks: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Link(destination: album.url ?? URL(string: "musicagenda://")!) {
+                HStack(spacing: 12) {
+                    Cover(image: album.artwork, size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(album.title).font(.headline).lineLimit(1)
+                        Text(album.artist).font(.subheadline).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            ForEach(album.unlistenedTracks.prefix(maxTracks)) { TrackButton(track: $0) }
+        }
+        .foregroundStyle(.white)
     }
 }
 
 struct MusicAgendaWidget: Widget {
-    let kind: String = "MusicAgendaWidget"
-
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: Provider()) { entry in
-            if #available(macOS 14.0, iOS 17.0, *) {
-                MusicAgendaWidgetEntryView(entry: entry)
-                    .containerBackground(for: .widget) {
-                        WidgetBackgroundView(entry: entry)
+        StaticConfiguration(kind: LibraryStore.widgetKind, provider: Provider()) { entry in
+            MusicAgendaWidgetEntryView(entry: entry).containerBackground(for: .widget) {
+                ZStack {
+                    Color.black
+                    if let image = entry.albums.first?.artwork {
+                        Image(decorative: image, scale: 1).resizable().scaledToFill().blur(radius: 40).overlay(.black.opacity(0.55))
                     }
-            } else {
-                MusicAgendaWidgetEntryView(entry: entry)
-                    .padding()
-                    .background(WidgetBackgroundView(entry: entry))
+                }
             }
         }
-        .configurationDisplayName("In Progress Albums")
-        .description("Keep track of the albums you are currently listening to.")
-        .supportedFamilies([.systemMedium, .systemLarge])
+        .configurationDisplayName("In Progress")
+        .description("Check off tracks from the albums you're listening to.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
