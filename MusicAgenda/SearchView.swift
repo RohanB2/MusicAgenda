@@ -180,8 +180,17 @@ struct SearchView: View {
                 var artistAlbums: [ITunesResult] = []
                 if let matchedArtist = artists.first(where: { artist in
                     let name = (artist.artistName ?? "").lowercased()
+                    
                     // "Drake" contains "Drake", "Cry baby Vince Staples" contains "Vince Staples"
-                    return query.contains(name) || name.contains(query)
+                    if query.contains(name) || name.contains(query) { return true }
+                    
+                    // Relaxed match: e.g. search "Kendrick" matches "Kendrick Lamar"
+                    let queryWords = query.split(separator: " ").map { String($0) }
+                    let nameWords = name.split(separator: " ").map { String($0) }
+                    
+                    return queryWords.contains { word in
+                        word.count >= 3 && nameWords.contains(word)
+                    }
                 }), let artistId = matchedArtist.artistId {
                     // Fetch their full discography (sorted newest first)
                     artistAlbums = try await ITunesAPI.shared.fetchAlbums(forArtistId: artistId)

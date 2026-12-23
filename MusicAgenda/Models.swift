@@ -17,6 +17,7 @@ final class Album {
     var artworkUrlString: String?
     var releaseDateString: String?
     var totalTimeMillis: Int?
+    var discCount: Int?
     var isExplicit: Bool = false
     var rating: Int? // 1-5 stars
     
@@ -26,7 +27,7 @@ final class Album {
     
     var dateAdded: Date
     
-    init(id: String, title: String, artist: String, artistId: Int? = nil, artworkUrlString: String? = nil, releaseDateString: String? = nil, totalTimeMillis: Int? = nil, isExplicit: Bool = false, dateAdded: Date = .now) {
+    init(id: String, title: String, artist: String, artistId: Int? = nil, artworkUrlString: String? = nil, releaseDateString: String? = nil, totalTimeMillis: Int? = nil, discCount: Int? = nil, isExplicit: Bool = false, dateAdded: Date = .now) {
         self.id = id
         self.title = title
         self.artist = artist
@@ -34,6 +35,7 @@ final class Album {
         self.artworkUrlString = artworkUrlString
         self.releaseDateString = releaseDateString
         self.totalTimeMillis = totalTimeMillis
+        self.discCount = discCount
         self.isExplicit = isExplicit
         self.dateAdded = dateAdded
     }
@@ -44,6 +46,7 @@ final class Track {
     @Attribute(.unique) var id: String
     var title: String
     var trackNumber: Int
+    var discNumber: Int = 1
     var isListened: Bool
     var isLiked: Bool
     var playlistTags: [String]
@@ -53,10 +56,11 @@ final class Track {
     
     var album: Album?
     
-    init(id: String, title: String, trackNumber: Int, trackTimeMillis: Int? = nil, isExplicit: Bool = false, isListened: Bool = false, isLiked: Bool = false, playlistTags: [String] = []) {
+    init(id: String, title: String, trackNumber: Int, discNumber: Int = 1, trackTimeMillis: Int? = nil, isExplicit: Bool = false, isListened: Bool = false, isLiked: Bool = false, playlistTags: [String] = []) {
         self.id = id
         self.title = title
         self.trackNumber = trackNumber
+        self.discNumber = discNumber
         self.trackTimeMillis = trackTimeMillis
         self.isExplicit = isExplicit
         self.isListened = isListened

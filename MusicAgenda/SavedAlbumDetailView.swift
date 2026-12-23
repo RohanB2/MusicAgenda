@@ -159,9 +159,21 @@ struct SavedAlbumDetailView: View {
                         
                         Divider()
                         
-                        let sortedTracks = album.tracks.sorted { $0.trackNumber < $1.trackNumber }
+                        let groupedTracks = Dictionary(grouping: album.tracks, by: { $0.discNumber })
+                        let sortedDiscs = groupedTracks.keys.sorted()
                         
-                        ForEach(sortedTracks) { track in
+                        ForEach(sortedDiscs, id: \.self) { disc in
+                            if sortedDiscs.count > 1 {
+                                Text("Disc \(disc)")
+                                    .font(.headline)
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 10)
+                                    .foregroundStyle(.secondary)
+                            }
+                            
+                            let discTracks = (groupedTracks[disc] ?? []).sorted { $0.trackNumber < $1.trackNumber }
+                            
+                            ForEach(discTracks) { track in
                             HStack {
                                 // Animated Checkbox Button
                                 Button {
@@ -276,10 +288,14 @@ struct SavedAlbumDetailView: View {
                                 }
                             }
                             
-                            if track.id != sortedTracks.last?.id {
+                            if track.id != discTracks.last?.id {
                                 Divider().padding(.leading, 60)
                             }
                         }
+                        if disc != sortedDiscs.last {
+                            Divider()
+                        }
+                    }
                         
                         if let exactDate = formattedExactDate {
                             Text(exactDate)

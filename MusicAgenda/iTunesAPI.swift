@@ -26,6 +26,10 @@ struct ITunesResult: Codable {
     let trackNumber: Int?
     let trackTimeMillis: Int?
     
+    let discNumber: Int?
+    let discCount: Int?
+    let trackCount: Int?
+    
     let trackExplicitness: String?
     let collectionExplicitness: String?
 }
@@ -43,23 +47,28 @@ class ITunesAPI {
         
         let (data, _) = try await URLSession.shared.data(from: url)
         let response = try JSONDecoder().decode(ITunesSearchResponse.self, from: data)
-        // We deduplicate by collectionName to avoid clean/explicit duplicates of the same album
+        // We deduplicate by ArtistName + AlbumName to avoid clean/explicit duplicates of the exact same album
         // BUT we must preserve the original array order because iTunes sorts by relevance/popularity!
-        var uniqueAlbumsByName: [String: ITunesResult] = [:]
+        var uniqueAlbumsByKey: [String: ITunesResult] = [:]
         var orderedResults: [ITunesResult] = []
         
         for result in response.results {
-            guard let name = result.collectionName?.lowercased() else { continue }
+            guard let collectionName = result.collectionName?.lowercased(),
+                  let artistName = result.artistName?.lowercased() else { continue }
             
-            if uniqueAlbumsByName[name] == nil {
-                uniqueAlbumsByName[name] = result
+            let key = "\(artistName) - \(collectionName)"
+            
+            if uniqueAlbumsByKey[key] == nil {
+                uniqueAlbumsByKey[key] = result
                 orderedResults.append(result)
             } else if result.collectionExplicitness == "explicit" {
-                // Prefer explicit version if there's a duplicate, and update it in place to preserve rank
-                if let index = orderedResults.firstIndex(where: { $0.collectionName?.lowercased() == name }) {
+                // Prefer explicit version if there's a duplicate of the exact same album, and update it in place to preserve rank
+                if let index = orderedResults.firstIndex(where: {
+                    ($0.artistName?.lowercased() ?? "") + " - " + ($0.collectionName?.lowercased() ?? "") == key
+                }) {
                     orderedResults[index] = result
                 }
-                uniqueAlbumsByName[name] = result
+                uniqueAlbumsByKey[key] = result
             }
         }
         
@@ -69,7 +78,7 @@ class ITunesAPI {
     // 1b. Search for Artists
     func searchArtists(query: String) async throws -> [ITunesResult] {
         guard let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let url = URL(string: "https://itunes.apple.com/search?term=\(encodedQuery)&entity=musicArtist&limit=5") else {
+              let url = URL(string: "https://itunes.apple.com/search?term=\(encodedQuery)&entity=musicArtist&limit=15") else {
             return []
         }
         
@@ -87,19 +96,26 @@ class ITunesAPI {
         let (data, _) = try await URLSession.shared.data(from: url)
         let response = try JSONDecoder().decode(ITunesSearchResponse.self, from: data)
         
-        // Filter out the album itself and deduplicate tracks by trackNumber (since iTunes sometimes returns clean/explicit tracks together)
-        var uniqueTracks: [Int: ITunesResult] = [:]
+        // Filter out the album itself and deduplicate tracks by discNumber-trackNumber (since iTunes sometimes returns clean/explicit tracks together)
+        var uniqueTracks: [String: ITunesResult] = [:]
         for result in response.results where result.wrapperType == "track" {
             if let trackNumber = result.trackNumber {
-                if uniqueTracks[trackNumber] == nil {
-                    uniqueTracks[trackNumber] = result
+                let discNumber = result.discNumber ?? 1
+                let key = "\(discNumber)-\(trackNumber)"
+                if uniqueTracks[key] == nil {
+                    uniqueTracks[key] = result
                 } else if result.trackExplicitness == "explicit" {
-                    uniqueTracks[trackNumber] = result
+                    uniqueTracks[key] = result
                 }
             }
         }
         
-        return uniqueTracks.values.sorted { ($0.trackNumber ?? 0) < ($1.trackNumber ?? 0) }
+        return uniqueTracks.values.sorted {
+            let disc0 = $0.discNumber ?? 1
+            let disc1 = $1.discNumber ?? 1
+            if disc0 != disc1 { return disc0 < disc1 }
+            return ($0.trackNumber ?? 0) < ($1.trackNumber ?? 0)
+        }
     }
     
     // 3. Fetch albums for a specific artist
@@ -110,18 +126,20 @@ class ITunesAPI {
         
         let (data, _) = try await URLSession.shared.data(from: url)
         let response = try JSONDecoder().decode(ITunesSearchResponse.self, from: data)
-        // Deduplicate by name for artist lookups too
-        var uniqueAlbumsByName: [String: ITunesResult] = [:]
+        // Deduplicate by ArtistName + AlbumName for artist lookups too
+        var uniqueAlbumsByKey: [String: ITunesResult] = [:]
         for result in response.results where result.wrapperType == "collection" {
-            guard let name = result.collectionName?.lowercased() else { continue }
-            if uniqueAlbumsByName[name] == nil {
-                uniqueAlbumsByName[name] = result
+            guard let collectionName = result.collectionName?.lowercased(),
+                  let artistName = result.artistName?.lowercased() else { continue }
+            let key = "\(artistName) - \(collectionName)"
+            if uniqueAlbumsByKey[key] == nil {
+                uniqueAlbumsByKey[key] = result
             } else if result.collectionExplicitness == "explicit" {
-                uniqueAlbumsByName[name] = result
+                uniqueAlbumsByKey[key] = result
             }
         }
         
-        return uniqueAlbumsByName.values.sorted { ($0.releaseDate ?? "") > ($1.releaseDate ?? "") }
+        return uniqueAlbumsByKey.values.sorted { ($0.releaseDate ?? "") > ($1.releaseDate ?? "") }
     }
     
     // 4. Fetch recent popular releases

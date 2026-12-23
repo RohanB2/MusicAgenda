@@ -117,44 +117,61 @@ struct SearchAlbumDetailView: View {
                             
                             Divider()
                             
-                            ForEach(tracks, id: \.trackId) { track in
-                                HStack {
-                                    Text("\(track.trackNumber ?? 0)")
-                                        .frame(width: 30, alignment: .trailing)
+                            let groupedTracks = Dictionary(grouping: tracks, by: { $0.discNumber ?? 1 })
+                            let sortedDiscs = groupedTracks.keys.sorted()
+                            
+                            ForEach(sortedDiscs, id: \.self) { disc in
+                                if sortedDiscs.count > 1 {
+                                    Text("Disc \(disc)")
+                                        .font(.headline)
+                                        .padding(.horizontal, 20)
+                                        .padding(.vertical, 10)
                                         .foregroundStyle(.secondary)
-                                    
-                                    Text(track.trackName ?? "Unknown Track")
-                                        .font(.system(size: 16, weight: .medium))
-                                        
-                                    if track.trackExplicitness == "explicit" {
-                                        Image(systemName: "e.square.fill")
-                                            .foregroundStyle(.secondary)
-                                            .font(.caption)
-                                    }
-                                    Spacer()
-                                    
-                                    Button {
-                                        if let albumId = result.collectionId, let trackId = track.trackId, let url = URL(string: "music://music.apple.com/album/id\(albumId)?i=\(trackId)") {
-                                            NSWorkspace.shared.open(url)
-                                        }
-                                    } label: {
-                                        Image(systemName: "play.fill")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .padding(.trailing, 8)
-                                    
-                                    Text(formattedTrackLength(millis: track.trackTimeMillis))
-                                        .font(.subheadline.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                        .padding(.trailing, 10)
                                 }
-                                .padding(.vertical, 12)
-                                .padding(.horizontal, 20)
                                 
-                                if track.trackId != tracks.last?.trackId {
-                                    Divider().padding(.leading, 60)
+                                let discTracks = groupedTracks[disc] ?? []
+                                ForEach(discTracks, id: \.trackId) { track in
+                                    HStack {
+                                        Text("\(track.trackNumber ?? 0)")
+                                            .frame(width: 30, alignment: .trailing)
+                                            .foregroundStyle(.secondary)
+                                        
+                                        Text(track.trackName ?? "Unknown Track")
+                                            .font(.system(size: 16, weight: .medium))
+                                            
+                                        if track.trackExplicitness == "explicit" {
+                                            Image(systemName: "e.square.fill")
+                                                .foregroundStyle(.secondary)
+                                                .font(.caption)
+                                        }
+                                        Spacer()
+                                        
+                                        Button {
+                                            if let albumId = result.collectionId, let trackId = track.trackId, let url = URL(string: "music://music.apple.com/album/id\(albumId)?i=\(trackId)") {
+                                                NSWorkspace.shared.open(url)
+                                            }
+                                        } label: {
+                                            Image(systemName: "play.fill")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .padding(.trailing, 8)
+                                        
+                                        Text(formattedTrackLength(millis: track.trackTimeMillis))
+                                            .font(.subheadline.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                            .padding(.trailing, 10)
+                                    }
+                                    .padding(.vertical, 12)
+                                    .padding(.horizontal, 20)
+                                    
+                                    if track.trackId != discTracks.last?.trackId {
+                                        Divider().padding(.leading, 60)
+                                    }
+                                }
+                                if disc != sortedDiscs.last {
+                                    Divider()
                                 }
                             }
                             
@@ -187,7 +204,12 @@ struct SearchAlbumDetailView: View {
         do {
             let fetched = try await ITunesAPI.shared.fetchTracks(forAlbumId: albumId)
             await MainActor.run {
-                self.tracks = fetched.sorted { ($0.trackNumber ?? 0) < ($1.trackNumber ?? 0) }
+                self.tracks = fetched.sorted {
+                    let d1 = $0.discNumber ?? 1
+                    let d2 = $1.discNumber ?? 1
+                    if d1 != d2 { return d1 < d2 }
+                    return ($0.trackNumber ?? 0) < ($1.trackNumber ?? 0)
+                }
                 self.isLoading = false
             }
         } catch {
@@ -214,6 +236,7 @@ struct SearchAlbumDetailView: View {
             artworkUrlString: result.artworkUrl100,
             releaseDateString: result.releaseDate,
             totalTimeMillis: totalMillis > 0 ? totalMillis : nil,
+            discCount: result.discCount,
             isExplicit: result.collectionExplicitness == "explicit"
         )
         
@@ -222,6 +245,7 @@ struct SearchAlbumDetailView: View {
                 id: String(track.trackId ?? UUID().hashValue),
                 title: track.trackName ?? "Unknown",
                 trackNumber: track.trackNumber ?? 0,
+                discNumber: track.discNumber ?? 1,
                 trackTimeMillis: track.trackTimeMillis,
                 isExplicit: track.trackExplicitness == "explicit"
             )
