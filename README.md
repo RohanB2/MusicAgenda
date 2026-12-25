@@ -31,7 +31,7 @@ Needs Xcode 26 and a free Apple ID added under Xcode → Settings → Accounts. 
 
 **Mac:** choose the `MusicAgenda` scheme and *My Mac*, build, then copy `Music Agenda.app` from the Release build folder to Applications.
 
-**iPhone:** connect the phone, turn on Settings → Privacy & Security → Developer Mode, choose the phone in Xcode and run. The first time, trust the certificate in Settings → General → VPN & Device Management.
+**iPhone:** full steps are in [INSTALL_IPHONE.md](INSTALL_IPHONE.md). In short: connect the phone, turn on Settings → Privacy & Security → Developer Mode, choose the phone in Xcode and run. The first time, trust the certificate in Settings → General → VPN & Device Management.
 
 With a free Apple ID, **the iPhone app stops opening after 7 days**. Run it from Xcode again to renew it. Don't delete the app first: that deletes its library.
 
