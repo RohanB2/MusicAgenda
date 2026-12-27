@@ -83,7 +83,15 @@ struct SettingsView: View {
             Button {
                 isPairing = true
                 Task {
-                    if !(await sync.pair(code: enteredCode)), message == nil { message = "That code isn't right. It has 10 letters and numbers." }
+                    if !(await sync.pair(code: enteredCode)), message == nil {
+                        if SyncSecurity.normalize(enteredCode).count != SyncSecurity.codeLength {
+                            message = "That code isn't right. It has 10 letters and numbers."
+                        } else if case .problem(let reason) = sync.status {
+                            message = reason
+                        } else {
+                            message = "Pairing failed. Try again."
+                        }
+                    }
                     isPairing = false
                 }
             } label: {

@@ -54,10 +54,12 @@ final class SyncService {
         let code = SyncSecurity.normalize(code)
         guard code.count == SyncSecurity.codeLength else { return false }
         stop()
-        guard SyncSecurity.store(await SyncSecurity.key(from: code), as: Self.keyAccount) else {
+        let derived = await SyncSecurity.key(from: code)
+        guard SyncSecurity.store(derived, as: Self.keyAccount) else {
             status = .problem("The code couldn't be saved in the keychain.")
             return false
         }
+        key = derived
         setEnabled(true)
         start()
         return true

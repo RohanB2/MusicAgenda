@@ -279,7 +279,9 @@ nonisolated struct SearchRanker {
         }
         .sorted { $0.1 > $1.1 }
         .filter { hit, _ in
-            seen.insert(SearchText.tokens(SearchText.baseTitle(hit.song.trackName ?? "") + "|" + (hit.song.artistName ?? "")).joined(separator: " ")).inserted
+            let title = SearchText.tokens(SearchText.baseTitle(hit.song.trackName ?? "")).joined(separator: " ")
+            let artist = SearchText.tokens(hit.song.artistName ?? "").joined(separator: " ")
+            return seen.insert("\(title)|\(artist)").inserted
         }
         .map(\.0)
     }

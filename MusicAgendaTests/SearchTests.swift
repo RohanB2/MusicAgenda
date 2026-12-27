@@ -66,6 +66,15 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(SearchText.similarity(typed: "gnx", actual: "gnr"), 0)
     }
 
+    func testSongDedupSeparatesTitleAndArtist() {
+        var first = ITunesResult()
+        first.trackId = 1; first.collectionId = 10; first.trackName = "Alpha Beta"; first.artistName = "Gamma"
+        var second = ITunesResult()
+        second.trackId = 2; second.collectionId = 20; second.trackName = "Alpha"; second.artistName = "Beta Gamma"
+        let results = SearchRanker(query: "alpha beta gamma").rank(SearchCandidates(songs: [first, second]))
+        XCTAssertEqual(Set(results.songs.map(\.id)), [1, 2])
+    }
+
     // MARK: Request handling
 
     private func model(_ load: @escaping @Sendable (URL) async throws -> (Data, URLResponse)) -> SearchModel {

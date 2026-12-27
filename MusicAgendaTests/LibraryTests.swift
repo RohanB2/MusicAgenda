@@ -108,6 +108,23 @@ final class LibraryTests: XCTestCase {
         }
     }
 
+    func testMergeMetadataTieBreaksAreOrderIndependent() {
+        let baseDate = Date(timeIntervalSince1970: 1000)
+        let trackA = TrackRecord(id: "1-1", title: "T", trackNumber: 1, discNumber: 1, trackTimeMillis: 100_000, isExplicit: false,
+                                 playlistTags: [], listened: .init(value: false), liked: .init(value: false), note: .init(value: nil))
+        let trackB = TrackRecord(id: "1-1", title: "T", trackNumber: 1, discNumber: 2, trackTimeMillis: 200_000, isExplicit: true,
+                                 playlistTags: [], listened: .init(value: false), liked: .init(value: false), note: .init(value: nil))
+        let a = AlbumRecord(id: "1", title: "Same", artist: "Artist A", artistId: 10, artworkUrlString: "url",
+                            releaseDateString: "2020-01-01", totalTimeMillis: 100_000, discCount: 1, isExplicit: false,
+                            genre: "Pop", dateAdded: baseDate, rating: .init(value: nil), review: .init(value: nil),
+                            queuePosition: .init(value: nil), tracks: [trackA])
+        let b = AlbumRecord(id: "1", title: "Same", artist: "Artist B", artistId: 20, artworkUrlString: "url",
+                            releaseDateString: "2021-01-01", totalTimeMillis: 200_000, discCount: 2, isExplicit: true,
+                            genre: "Rock", dateAdded: baseDate, rating: .init(value: nil), review: .init(value: nil),
+                            queuePosition: .init(value: nil), tracks: [trackB])
+        XCTAssertEqual(LibraryMerge.merge(a, b), LibraryMerge.merge(b, a))
+    }
+
     func testBackupRoundTripBringsBackRemovedAlbum() throws {
         let (library, album) = try makeLibrary()
         library.setRating(5, for: album)

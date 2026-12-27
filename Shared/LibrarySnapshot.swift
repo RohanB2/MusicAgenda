@@ -79,10 +79,18 @@ nonisolated enum LibraryMerge {
 
     static func merge(_ a: AlbumRecord, _ b: AlbumRecord) -> AlbumRecord {
         // Descriptive fields come from whichever copy knows more; ties break on content, not order.
-        func rank(_ r: AlbumRecord) -> (Int, Int, String, String) {
-            (r.tracks.count, r.genre == nil ? 0 : 1, r.title, r.artworkUrlString ?? "")
+        func compare(_ x: AlbumRecord, _ y: AlbumRecord) -> Bool {
+            let primaryX = (x.tracks.count, x.genre == nil ? 0 : 1, x.title, x.artworkUrlString ?? "")
+            let primaryY = (y.tracks.count, y.genre == nil ? 0 : 1, y.title, y.artworkUrlString ?? "")
+            if primaryX != primaryY { return primaryX > primaryY }
+            let textX = (x.genre ?? "", x.artist, x.releaseDateString ?? "")
+            let textY = (y.genre ?? "", y.artist, y.releaseDateString ?? "")
+            if textX != textY { return textX > textY }
+            let metaX = (x.artistId ?? -1, x.totalTimeMillis ?? -1, x.discCount ?? -1, x.isExplicit ? 1 : 0)
+            let metaY = (y.artistId ?? -1, y.totalTimeMillis ?? -1, y.discCount ?? -1, y.isExplicit ? 1 : 0)
+            return metaX >= metaY
         }
-        var result = rank(a) >= rank(b) ? a : b
+        var result = compare(a, b) ? a : b
         result.dateAdded = min(a.dateAdded, b.dateAdded)
         result.rating = newest(a.rating, b.rating) { max($0 ?? 0, $1 ?? 0) == ($0 ?? 0) }
         result.review = newest(a.review, b.review) { ($0 ?? "") >= ($1 ?? "") }
@@ -97,7 +105,9 @@ nonisolated enum LibraryMerge {
     }
 
     static func merge(_ a: TrackRecord, _ b: TrackRecord) -> TrackRecord {
-        var result = (a.title, a.trackNumber) >= (b.title, b.trackNumber) ? a : b
+        let keyA = (a.title, a.trackNumber, a.discNumber, a.trackTimeMillis ?? -1, a.isExplicit ? 1 : 0)
+        let keyB = (b.title, b.trackNumber, b.discNumber, b.trackTimeMillis ?? -1, b.isExplicit ? 1 : 0)
+        var result = keyA >= keyB ? a : b
         result.listened = newest(a.listened, b.listened) { x, _ in x }
         result.liked = newest(a.liked, b.liked) { x, _ in x }
         result.note = newest(a.note, b.note) { ($0 ?? "") >= ($1 ?? "") }
