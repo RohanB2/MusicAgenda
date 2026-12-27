@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.rohanbatra.MusicAgenda</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>musicagenda</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_musicagenda._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Music Agenda looks for your other device on the local network to keep your library in sync.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>music</string>
+	</array>
+</dict>
+</plist>
